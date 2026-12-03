@@ -1,0 +1,58 @@
+# bakery-shop/.htaccess — Single file that secures the entire project.
+# Apache reads this for every request to this folder and all subfolders.
+
+# Disable directory listing — without this Apache shows a file browser
+# for folders that have no index.php (exposing logs, uploads, etc.).
+Options -Indexes
+
+
+# ── Block direct access to sensitive folders ──────────────────────────────────
+# config/, includes/, logs/, and database/ must only be loaded server-side
+# via require_once — a browser should never be able to request them directly.
+# F = respond with 403 Forbidden. L = stop processing further rules.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{REQUEST_URI} ^/bakery-shop/(config|includes|logs|database)/ [NC]
+    RewriteRule ^ - [F,L]
+</IfModule>
+
+
+# ── Block PHP execution inside /uploads ───────────────────────────────────────
+# Prevents an attacker from uploading a file named shell.php (disguised as an
+# image) and then visiting /uploads/shell.php to run code on the server.
+<IfModule mod_rewrite.c>
+    RewriteCond %{REQUEST_URI} ^/bakery-shop/uploads/.*\.php [NC]
+    RewriteRule ^ - [F,L]
+</IfModule>
+
+
+# ── Block raw download of sensitive file types ────────────────────────────────
+# .sql files contain the full schema; .log files may contain emails and paths.
+<FilesMatch "\.(sql|log|env|bak|sh)$">
+    Order allow,deny
+    Deny from all
+</FilesMatch>
+
+
+# ── Block access to hidden/dot files ─────────────────────────────────────────
+# Files like .git, .env, .DS_Store should never be served over HTTP.
+<FilesMatch "^\.">
+    Order allow,deny
+    Deny from all
+</FilesMatch>
+
+
+# ── Security response headers ─────────────────────────────────────────────────
+<IfModule mod_headers.c>
+    # Stops the browser from guessing the file type (blocks XSS via upload).
+    Header always set X-Content-Type-Options "nosniff"
+    # Blocks our pages from being embedded in iframes on other sites (clickjacking).
+    Header always set X-Frame-Options "SAMEORIGIN"
+    # Activates the browser's built-in XSS filter.
+    Header always set X-XSS-Protection "1; mode=block"
+    # Only send the full referrer URL to pages on our own site.
+    Header always set Referrer-Policy "same-origin"
+    # Remove headers that reveal the server software version.
+    Header always unset X-Powered-By
+    Header always unset Server
+</IfModule>
