@@ -7,13 +7,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id     = (int)($_POST['id'] ?? 0);
     $action = $_POST['action'] ?? '';
     if ($action === 'delete' && $id !== (int)$_SESSION['user']['id']) {
-        try { $pdo->prepare("DELETE FROM users WHERE id = ? AND role = 'customer'")->execute([$id]); set_flash('success', 'Customer account deleted.'); }
+        try { $pdo->prepare("DELETE FROM users WHERE id = ? AND role = 'customer' AND account_status = 'approved'")->execute([$id]); set_flash('success', 'Customer account deleted.'); }
         catch (Throwable $ex) { error_log(date('[Y-m-d H:i:s] ') . $ex->getMessage() . PHP_EOL, 3, __DIR__ . '/../logs/error.log'); set_flash('error', 'Customer could not be deleted.'); }
     } elseif ($action === 'update') {
         $first = trim($_POST['first_name'] ?? '');
         $last  = trim($_POST['last_name'] ?? '');
         if ($first !== '' && $last !== '') {
-            $pdo->prepare("UPDATE users SET first_name=?,last_name=?,name=? WHERE id=? AND role='customer'")->execute([$first, $last, $first.' '.$last, $id]);
+            $pdo->prepare("UPDATE users SET first_name=?,last_name=?,name=? WHERE id=? AND role='customer' AND account_status='approved'")->execute([$first, $last, $first.' '.$last, $id]);
             set_flash('success', 'Customer updated.');
         } else { set_flash('error', 'First and last names are required.'); }
     }
@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $q    = trim($_GET['q'] ?? '');
-$stmt = $pdo->prepare("SELECT id,first_name,last_name,username,email,phone,address_line,barangay,city,province,zip,profile_photo,created_at FROM users WHERE role='customer' AND (name LIKE ? OR email LIKE ? OR username LIKE ?) ORDER BY created_at DESC");
+$stmt = $pdo->prepare("SELECT id,first_name,last_name,username,email,phone,address_line,barangay,city,province,zip,profile_photo,created_at FROM users WHERE role='customer' AND account_status='approved' AND (name LIKE ? OR email LIKE ? OR username LIKE ?) ORDER BY created_at DESC");
 $stmt->execute(["%$q%", "%$q%", "%$q%"]);
 $customers = $stmt->fetchAll();
 

@@ -4,6 +4,7 @@ require_login();
 
 $user    = $_SESSION['user'];
 $isAdmin = ($user['role'] ?? '') === 'admin';
+$isManagement = is_admin_or_staff();
 
 $stmt = $pdo->prepare('SELECT first_name, last_name, username, email, phone, address_line, barangay, city, province, zip, profile_photo FROM users WHERE id = ?');
 $stmt->execute([$user['id']]);
@@ -39,7 +40,7 @@ require __DIR__ . '/../includes/header.php';
             <?php endif; ?>
         </div>
         <div class="profile-hero-info">
-            <h2><?= e($firstName . ' ' . $lastName) ?></h2>
+            <h2><?= e(trim($firstName . ' ' . $lastName)) ?></h2>
             <p class="muted"><?= e($profile['email']) ?></p>
             <?php if (!empty($profile['phone'])): ?>
                 <p class="muted" style="font-size:0.85rem; margin-top:2px;">
@@ -47,8 +48,8 @@ require __DIR__ . '/../includes/header.php';
                     <?= e($profile['phone']) ?>
                 </p>
             <?php endif; ?>
-            <?php if ($isAdmin): ?>
-                <span class="status processing" style="margin-top:8px; display:inline-block;">Administrator</span>
+            <?php if ($isManagement): ?>
+                <span class="status processing" style="margin-top:8px; display:inline-block;"><?= $isAdmin ? 'Administrator' : 'Staff' ?></span>
             <?php endif; ?>
         </div>
     </div>
@@ -118,7 +119,7 @@ require __DIR__ . '/../includes/header.php';
 
     <!-- Actions -->
     <div class="profile-actions">
-        <?php if ($isAdmin): ?>
+        <?php if ($isManagement): ?>
             <a href="<?= BASE_URL ?>/admin/index.php" class="button" style="width:100%;">Go to Admin Dashboard</a>
         <?php else: ?>
             <a href="<?= BASE_URL ?>/customer/orders.php" class="button" style="width:100%;">View My Orders</a>

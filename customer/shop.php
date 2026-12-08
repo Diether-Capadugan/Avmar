@@ -25,7 +25,7 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $products = $stmt->fetchAll();
 
-$isAdmin = ($_SESSION['user']['role'] ?? '') === 'admin';
+$canManageProducts = is_admin_or_staff();
 
 $pageTitle = 'Shop';
 require __DIR__ . '/../includes/header.php';
@@ -81,18 +81,20 @@ require __DIR__ . '/../includes/header.php';
             <div class="product-info">
                 <div class="product-meta">
                     <span class="product-category"><?= e($product['category_name']) ?></span>
-                    <?php if ((int)$product['stock'] > 0): ?>
-                        <span class="stock-badge">AVAILABLE</span>
-                    <?php else: ?>
+                    <?php if ((int) $product['stock'] < 1): ?>
                         <span class="stock-badge out">OUT OF STOCK</span>
+                    <?php elseif ((int) $product['stock'] <= (int) $product['low_stock_threshold']): ?>
+                        <span class="stock-badge low">LOW STOCK · <?= (int) $product['stock'] ?> LEFT</span>
+                    <?php else: ?>
+                        <span class="stock-badge">AVAILABLE</span>
                     <?php endif; ?>
                 </div>
                 
                 <h3 class="product-title"><?= e($product['name']) ?></h3>
                 <div class="product-price"><?= money($product['price']) ?></div>
                 
-                <?php if ($isAdmin): ?>
-                    <a href="<?= BASE_URL ?>/admin/products.php?edit=<?= urlencode($product['id']) ?>" class="add-btn" style="background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; text-decoration: none;">Edit Product</a>
+                <?php if ($canManageProducts): ?>
+                    <a href="<?= BASE_URL ?>/admin/products_inventory.php?edit=<?= urlencode($product['id']) ?>" class="add-btn" style="background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; text-decoration: none;">Edit Product</a>
                 <?php else: ?>
                     <form method="post" action="cart.php">
                         <?= csrf_field() ?>

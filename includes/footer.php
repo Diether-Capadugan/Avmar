@@ -8,10 +8,11 @@
         </div>
         <div class="footer-col">
             <h4>Quick Links</h4>
-            <?php if ($isAdmin): ?>
+            <?php if ($isManagement): ?>
                 <a href="<?= BASE_URL ?>/admin/index.php">Admin Dashboard</a>
                 <a href="<?= BASE_URL ?>/admin/orders.php">Manage Orders</a>
-                <a href="<?= BASE_URL ?>/admin/products.php">Manage Products</a>
+                <a href="<?= BASE_URL ?>/admin/products_inventory.php">Products &amp; Inventory</a>
+                <?php if ($isAdmin): ?><a href="<?= BASE_URL ?>/admin/users.php">Users &amp; Approvals</a><?php endif; ?>
             <?php else: ?>
                 <a href="<?= BASE_URL ?>/customer/shop.php">Shop</a>
                 <a href="<?= BASE_URL ?>/pages/about.php">About Us</a>
@@ -35,7 +36,7 @@
 
 <?php if ($isLoggedIn): ?>
 <nav class="bottom-nav">
-    <?php if ($isAdmin): ?>
+    <?php if ($isManagement): ?>
         <a href="<?= BASE_URL ?>/customer/shop.php" class="<?= strpos($_SERVER['REQUEST_URI'], 'customer/shop.php') !== false ? 'active' : '' ?>">
             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
             Home
@@ -81,7 +82,7 @@
             <p id="modalPrice" class="modal-price">₱0.00</p>
             <p id="modalDesc" class="modal-desc">Product description goes here.</p>
             
-            <?php if (!$isAdmin): ?>
+            <?php if (!$isManagement): ?>
             <form method="post" action="<?= BASE_URL ?>/customer/cart.php" style="margin-top: auto; width: 100%;">
                 <input type="hidden" name="csrf_token" id="modalCsrf" value="">
                 <input type="hidden" name="action" value="add">
@@ -89,7 +90,7 @@
                 <button class="button full">Add to Cart</button>
             </form>
             <?php else: ?>
-                <a href="<?= BASE_URL ?>/admin/products.php" class="button full">Manage in Admin</a>
+                <a href="<?= BASE_URL ?>/admin/products_inventory.php" class="button full">Manage in Admin</a>
             <?php endif; ?>
         </div>
     </div>

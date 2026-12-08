@@ -2,21 +2,6 @@
 // includes/auth.php — All authentication logic.
 // Loaded by bootstrap.php on every request. The checks at the top run automatically.
 
-// ── Session fingerprint check 
-// Stores a hash of the user's browser (User-Agent) in the session on login.
-// On every request, we re-hash and compare. A mismatch means the session cookie
-// may have been stolen and used from a different browser — so we destroy it.
-if (isset($_SESSION['_ua'])) {
-    if ($_SESSION['_ua'] !== sha1($_SERVER['HTTP_USER_AGENT'] ?? '')) {
-        session_unset();
-        session_destroy();
-        session_start();
-    }
-} elseif (!empty($_SESSION['user'])) {
-    // First request after login — record the fingerprint.
-    $_SESSION['_ua'] = sha1($_SERVER['HTTP_USER_AGENT'] ?? '');
-}
-
 // ── Idle timeout (30 minutes) ────────────────────────────────────────────────
 // Automatically logs out users who have been inactive for over 30 minutes.
 define('SESSION_IDLE_SECONDS', 1800);
@@ -39,12 +24,24 @@ if (!empty($_SESSION['user'])) {
     $_SESSION['_last_active'] = time();
 }
 
+if (!empty($_SESSION['user']['id'])) {
+    $roleStmt = $pdo->prepare('SELECT role FROM users WHERE id = ?');
+    $roleStmt->execute([$_SESSION['user']['id']]);
+    $currentRole = $roleStmt->fetchColumn();
+    if ($currentRole === false) {
+        logout_user();
+        header('Location: ' . BASE_URL . '/pages/login.php');
+        exit;
+    }
+    $_SESSION['user']['role'] = $currentRole;
+}
+
 
 // ── login_user(array $user, PDO $pdo) ────────────────────────────────────────
 // Called by login.php after password_verify() passes.
 // 1. Regenerates the session ID — prevents session fixation attacks.
 // 2. Writes the user data into $_SESSION.
-// 3. Records the fingerprint and last-active timestamp.
+// 3. Records the last-active timestamp.
 // 4. Restores the user's saved cart from the database.
 function login_user(array $user, $pdo): void
 {
@@ -59,7 +56,6 @@ function login_user(array $user, $pdo): void
         'role'       => $user['role'], // 'admin' or 'customer'
     ];
 
-    $_SESSION['_ua']          = sha1($_SERVER['HTTP_USER_AGENT'] ?? '');
     $_SESSION['_last_active'] = time();
 
     // Restore cart saved from previous logout.
@@ -127,6 +123,11 @@ function is_admin(): bool
     return ($_SESSION['user']['role'] ?? '') === 'admin';
 }
 
+function is_admin_or_staff(): bool
+{
+    return in_array($_SESSION['user']['role'] ?? '', ['admin', 'staff'], true);
+}
+
 
 // ── guard_login() ────────────────────────────────────────────────────────────
 // Redirects to login if the visitor is not authenticated.
@@ -154,6 +155,15 @@ function guard_admin(): void
     }
 }
 
+function guard_admin_or_staff(): void
+{
+    guard_login();
+    if (!is_admin_or_staff()) {
+        http_response_code(403);
+        exit('Access denied. Staff or administrator account required.');
+    }
+}
+
 
 // ── guard_customer() ─────────────────────────────────────────────────────────
 // Redirects admins away from customer-only pages (cart, checkout, orders).
@@ -161,8 +171,8 @@ function guard_admin(): void
 function guard_customer(): void
 {
     guard_login();
-    if (is_admin()) {
-        set_flash('error', 'Administrators cannot place orders. Use a customer account.');
+    if (is_admin_or_staff()) {
+        set_flash('error', 'Staff and administrators cannot place orders. Use a customer account.');
         redirect(BASE_URL . '/admin/index.php');
     }
 }

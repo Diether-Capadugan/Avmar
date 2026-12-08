@@ -1,0 +1,30 @@
+# Local environment and mail credentials
+/.env
+/.env.*
+!/.env.example
+/config/mail.php
+/config/mail.local.php
+/config/*local.php
+
+# Dependencies
+/vendor/
+
+# Runtime logs
+/logs/*.log
+
+# User-uploaded files
+/uploads/avatars/
+/uploads/payments/
+/uploads/products/
+
+# Local database exports and backups; keep schema and migrations tracked
+*.sql.gz
+*.dump
+*.bak
+*.tmp
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx

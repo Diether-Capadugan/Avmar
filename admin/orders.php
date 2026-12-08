@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/bootstrap.php';
-require_admin();
+require_admin_or_staff();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
@@ -40,8 +40,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $q    = trim($_GET['q'] ?? '');
-$stmt = $pdo->prepare('SELECT o.*, u.username FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.id LIKE ? OR o.customer_name LIKE ? OR o.customer_email LIKE ? ORDER BY o.created_at DESC');
-$stmt->execute(["%$q%", "%$q%", "%$q%"]);
+$statusFilter = $_GET['status'] ?? '';
+$paymentFilter = $_GET['payment_status'] ?? '';
+$fulfillmentFilter = $_GET['fulfillment'] ?? '';
+$validStatuses = ['pending', 'processing', 'completed', 'cancelled'];
+$validPaymentStatuses = ['unpaid', 'for_verification', 'paid', 'rejected'];
+if (!in_array($statusFilter, $validStatuses, true)) $statusFilter = '';
+if (!in_array($paymentFilter, $validPaymentStatuses, true)) $paymentFilter = '';
+if (!in_array($fulfillmentFilter, ['pickup', 'delivery'], true)) $fulfillmentFilter = '';
+
+$conditions = ['(o.id LIKE ? OR o.customer_name LIKE ? OR o.customer_email LIKE ?)'];
+$params = ["%$q%", "%$q%", "%$q%"];
+if ($statusFilter !== '') {
+    $conditions[] = 'o.status = ?';
+    $params[] = $statusFilter;
+}
+if ($paymentFilter !== '') {
+    $conditions[] = 'o.payment_status = ?';
+    $params[] = $paymentFilter;
+}
+if ($fulfillmentFilter !== '') {
+    $conditions[] = 'o.fulfillment_type = ?';
+    $params[] = $fulfillmentFilter;
+}
+$stmt = $pdo->prepare(
+    'SELECT o.*, u.username FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE '
+    . implode(' AND ', $conditions) . ' ORDER BY o.created_at DESC'
+);
+$stmt->execute($params);
 $orders = $stmt->fetchAll();
 
 $pageTitle = 'Manage Orders';
@@ -53,9 +79,26 @@ require __DIR__ . '/../includes/header.php';
     <a class="button secondary small" href="index.php">← Dashboard</a>
 </div>
 
-<form class="filter-bar" method="get" style="display:flex; gap:12px; background:var(--glass-surface); padding:12px; border-radius:12px; margin-bottom:24px;">
-    <input name="q" value="<?= e($q) ?>" placeholder="Search order, customer, or email" style="margin:0; flex:1;">
-    <button class="button secondary small">Search</button>
+<form class="filter-bar" method="get" style="display:flex; gap:12px; background:var(--glass-surface); padding:12px; border-radius:12px; margin-bottom:24px; flex-wrap:wrap;">
+    <input name="q" value="<?= e($q) ?>" placeholder="Search order, customer, or email" style="margin:0; flex:1; min-width:180px;">
+    <select name="status" aria-label="Filter by order status" style="margin:0; width:auto; min-width:145px;">
+        <option value="">All statuses</option>
+        <?php foreach ($validStatuses as $value): ?>
+            <option value="<?= e($value) ?>" <?= $statusFilter === $value ? 'selected' : '' ?>><?= ucfirst($value) ?></option>
+        <?php endforeach; ?>
+    </select>
+    <select name="payment_status" aria-label="Filter by payment status" style="margin:0; width:auto; min-width:160px;">
+        <option value="">All payment states</option>
+        <?php foreach ($validPaymentStatuses as $value): ?>
+            <option value="<?= e($value) ?>" <?= $paymentFilter === $value ? 'selected' : '' ?>><?= e(ucfirst(str_replace('_', ' ', $value))) ?></option>
+        <?php endforeach; ?>
+    </select>
+    <select name="fulfillment" aria-label="Filter by fulfillment type" style="margin:0; width:auto; min-width:140px;">
+        <option value="">All fulfillment</option>
+        <option value="pickup" <?= $fulfillmentFilter === 'pickup' ? 'selected' : '' ?>>Pickup</option>
+        <option value="delivery" <?= $fulfillmentFilter === 'delivery' ? 'selected' : '' ?>>Delivery</option>
+    </select>
+    <button class="button secondary small">Filter</button>
 </form>
 
 <div class="table-wrap">

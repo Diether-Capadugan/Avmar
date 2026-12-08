@@ -25,7 +25,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $phone    = trim($_POST['phone']      ?? '');
 
         if ($first    === '')                              $errors[] = 'First name is required.';
-        if ($last     === '')                              $errors[] = 'Last name is required.';
         if ($username === '')                              $errors[] = 'Username is required.';
         if (!filter_var($email, FILTER_VALIDATE_EMAIL))   $errors[] = 'Enter a valid email address.';
 
@@ -49,15 +48,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (!$errors) {
+            $fullName = trim($first . ' ' . $last);
             $photoSql   = $newPhoto ? ', profile_photo = ?' : '';
             $photoParam = $newPhoto ? [$newPhoto] : [];
-            $params = array_merge([$first, $last, $first.' '.$last, $username, $email, $phone], $photoParam, [$user['id']]);
+            $params = array_merge([$first, $last, $fullName, $username, $email, $phone], $photoParam, [$user['id']]);
             $pdo->prepare("UPDATE users SET first_name=?, last_name=?, name=?, username=?, email=?, phone=?{$photoSql} WHERE id=?")
                 ->execute($params);
 
             $_SESSION['user']['first_name'] = $first;
             $_SESSION['user']['last_name']  = $last;
-            $_SESSION['user']['name']       = $first . ' ' . $last;
+            $_SESSION['user']['name']       = $fullName;
             $_SESSION['user']['email']      = $email;
 
             $success = 'Profile updated successfully.';
@@ -163,7 +163,7 @@ require __DIR__ . '/../includes/header.php';
         </form>
 
         <div class="profile-hero-info">
-            <h2><?= e($firstName . ' ' . $lastName) ?></h2>
+            <h2><?= e(trim($firstName . ' ' . $lastName)) ?></h2>
             <p class="muted" style="font-size:0.85rem;">Tap the photo to change it</p>
         </div>
     </div>
@@ -184,8 +184,8 @@ require __DIR__ . '/../includes/header.php';
                 <label>First Name
                     <input type="text" name="first_name" required maxlength="100" value="<?= e($profile['first_name']) ?>">
                 </label>
-                <label>Last Name
-                    <input type="text" name="last_name" required maxlength="100" value="<?= e($profile['last_name']) ?>">
+                <label>Last Name (optional)
+                    <input type="text" name="last_name" maxlength="100" value="<?= e($profile['last_name']) ?>">
                 </label>
                 <label>Username
                     <input type="text" name="username" required maxlength="100" value="<?= e($profile['username']) ?>">

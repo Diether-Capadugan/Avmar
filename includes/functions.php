@@ -72,6 +72,7 @@ function log_activity(string $message): void
 function require_login(): void    { guard_login(); }
 function require_customer(): void { guard_customer(); }
 function require_admin(): void    { guard_admin(); }
+function require_admin_or_staff(): void { guard_admin_or_staff(); }
 
 
 // ── CSRF Protection ──────────────────────────────────────────────────────────
@@ -203,19 +204,18 @@ function upload_payment_proof(array $file): ?string
 }
 
 
-// ── validate_product(array $data) ────────────────────────────────────────────
-// Server-side validation for the product form in admin/products.php.
+// ── validate_product(array $data, array $validCategoryIds) ───────────────────
+// Server-side validation for the product form in admin/products_inventory.php.
 // Returns an array of error strings — empty array means valid.
 // Browser validation can be bypassed; this is the authoritative check.
-function validate_product(array $data): array
+function validate_product(array $data, array $validCategoryIds): array
 {
     $errors = [];
 
     if (trim($data['name'] ?? '') === '')
         $errors[] = 'Product name is required.';
 
-    // category_id must be one of the five fixed IDs in the categories table.
-    if (!in_array((int)($data['category_id'] ?? 0), [1004, 1005, 1006, 1007, 1008], true))
+    if (!in_array((int)($data['category_id'] ?? 0), $validCategoryIds, true))
         $errors[] = 'Choose a valid category.';
 
     if (!is_numeric($data['price'] ?? null) || (float) $data['price'] <= 0)

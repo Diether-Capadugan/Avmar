@@ -1,8 +1,13 @@
 <?php
+// pages/register.php — New customer account registration.
+// Validates all fields, checks for duplicate email/username, hashes the
+// password, inserts the user, then redirects to login with a success flash.
+
 require_once __DIR__ . '/../includes/bootstrap.php';
 
+// Already logged in — send straight to the appropriate dashboard.
 if (!empty($_SESSION['user'])) {
-    $redirect = ($_SESSION['user']['role'] === 'admin') ? BASE_URL . '/admin/index.php' : BASE_URL . '/customer/shop.php';
+    $redirect = is_admin_or_staff() ? BASE_URL . '/admin/index.php' : BASE_URL . '/customer/shop.php';
     redirect($redirect);
 }
 
@@ -10,8 +15,9 @@ $errors = [];
 $first_name = $last_name = $username = $email = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    verify_csrf();
-    
+    verify_csrf(); // Reject any request that lacks a valid CSRF token.
+
+    // Sanitize all text inputs before validation.
     $first_name = trim($_POST['first_name'] ?? '');
     $last_name  = trim($_POST['last_name'] ?? '');
     $username   = trim($_POST['username'] ?? '');
@@ -19,6 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password   = $_POST['password'] ?? '';
     $confirm    = $_POST['confirm_password'] ?? '';
 
+    // ── Field validation ─────────────────────────────────────────────────────
     if ($first_name === '' || $last_name === '') $errors[] = 'First and last name are required.';
     if ($username === '') $errors[] = 'Username is required.';
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Enter a valid email address.';
@@ -27,19 +34,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$errors) {
         try {
+            // ── Uniqueness check ─────────────────────────────────────────────
+            // Prevent duplicate accounts by checking both email and username
+            // in a single query before attempting the INSERT.
             $stmt = $pdo->prepare('SELECT id FROM users WHERE email = ? OR username = ? LIMIT 1');
             $stmt->execute([$email, $username]);
             if ($stmt->fetch()) {
                 $errors[] = 'Email or username is already taken.';
             } else {
-                $hashed = password_hash($password, PASSWORD_DEFAULT);
-                $name = $first_name . ' ' . $last_name;
-                
-                $pdo->prepare('INSERT INTO users (first_name, last_name, username, email, password, role, name) VALUES (?,?,?,?,?,"customer",?)')
+                $hashed = password_hash($password, PASSWORD_DEFAULT); // bcrypt hash
+                $name = $first_name . ' ' . $last_name; // Composite display name
+
+                $pdo->prepare('INSERT INTO users (first_name, last_name, username, email, password, role, account_status, name) VALUES (?,?,?,?,?,"customer","pending",?)')
                     ->execute([$first_name, $last_name, $username, $email, $hashed, $name]);
-                
+
                 log_activity('New account created: ' . $email);
-                set_flash('success', 'Account created successfully. You can now log in.');
+                set_flash('success', 'Account created. It is pending administrator approval; you can log in after it is approved.');
                 redirect(BASE_URL . '/pages/login.php');
             }
         } catch (Throwable $ex) {

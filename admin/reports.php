@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/bootstrap.php';
-require_admin();
+require_admin_or_staff();
 
 // Active tab: 'orders' or 'sales_history'
 $tab = $_GET['tab'] ?? 'orders';
@@ -69,12 +69,19 @@ if (isset($_GET['export'])) {
         $out = fopen('php://output', 'w');
         fputcsv($out, ['Date', 'Revenue', 'Orders', 'Items Sold', 'Last Updated']);
         foreach ($salesHistory as $row) {
+            $saleDate = DateTimeImmutable::createFromFormat('!Y-m-d', (string) $row['sale_date']);
+            $lastUpdated = DateTimeImmutable::createFromFormat(
+                '!Y-m-d H:i:s',
+                (string) $row['last_updated']
+            );
             fputcsv($out, [
-                $row['sale_date'],
+                $saleDate ? '="' . $saleDate->format('d-m-Y') . '"' : $row['sale_date'],
                 $row['total_revenue'],
                 $row['total_orders'],
                 $row['total_items'],
-                $row['last_updated'],
+                $lastUpdated
+                    ? '="' . $lastUpdated->format('d-m-Y H:i:s') . '"'
+                    : $row['last_updated'],
             ]);
         }
     } else {
@@ -83,8 +90,13 @@ if (isset($_GET['export'])) {
         fputcsv($out, ['Order ID', 'Date', 'Customer', 'Email', 'Items', 'Total',
                        'Status', 'Payment Method', 'Fulfillment', 'Payment Status']);
         foreach ($orders as $row) {
+            $orderDate = DateTimeImmutable::createFromFormat('!Y-m-d', (string) $row['date']);
+            $dateValue = $orderDate
+                ? '="' . $orderDate->format('d-m-Y') . '"'
+                : $row['date'];
             fputcsv($out, [
-                $row['id'], $row['date'], $row['customer_name'], $row['customer_email'],
+                $row['id'], $dateValue,
+                $row['customer_name'], $row['customer_email'],
                 $row['item_count'], $row['total'], $row['status'], $row['payment_method'],
                 $row['fulfillment_type'], $row['payment_status'],
             ]);
@@ -100,7 +112,7 @@ require __DIR__ . '/../includes/header.php';
 ?>
 
 <div class="page-heading">
-    <div><p class="eyebrow">ADMIN · REPORTS</p><h1>Sales Report</h1></div>
+    <div><p class="eyebrow">MANAGEMENT · REPORTS</p><h1>Sales Report</h1></div>
     <a class="button secondary small" href="index.php">← Dashboard</a>
 </div>
 
@@ -201,12 +213,19 @@ require __DIR__ . '/../includes/header.php';
             </thead>
             <tbody>
                 <?php foreach ($salesHistory as $row): ?>
+                    <?php
+                    $saleDate = DateTimeImmutable::createFromFormat('!Y-m-d', (string) $row['sale_date']);
+                    $lastUpdated = DateTimeImmutable::createFromFormat(
+                        '!Y-m-d H:i:s',
+                        (string) $row['last_updated']
+                    );
+                    ?>
                     <tr>
-                        <td data-label="Date"><b><?= e($row['sale_date']) ?></b></td>
+                        <td data-label="Date"><b><?= e($saleDate ? $saleDate->format('d-m-Y') : $row['sale_date']) ?></b></td>
                         <td data-label="Revenue"><?= money($row['total_revenue']) ?></td>
                         <td data-label="Orders"><?= $row['total_orders'] ?></td>
                         <td data-label="Items"><?= $row['total_items'] ?></td>
-                        <td data-label="Updated"><small class="muted"><?= e($row['last_updated']) ?></small></td>
+                        <td data-label="Updated"><small class="muted"><?= e($lastUpdated ? $lastUpdated->format('d-m-Y H:i:s') : $row['last_updated']) ?></small></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>

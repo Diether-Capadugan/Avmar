@@ -1,8 +1,13 @@
 <?php
+// pages/login.php — Handles customer and admin login.
+// Validates credentials, enforces a rate limit, restores the saved cart,
+// and sets an optional "remember email" cookie before redirecting by role.
+
 require_once __DIR__ . '/../includes/bootstrap.php';
 
+// Already logged in — send straight to the appropriate dashboard.
 if (!empty($_SESSION['user'])) {
-    $redirect = ($_SESSION['user']['role'] === 'admin') ? BASE_URL . '/admin/index.php' : BASE_URL . '/customer/shop.php';
+    $redirect = is_admin_or_staff() ? BASE_URL . '/admin/index.php' : BASE_URL . '/customer/shop.php';
     redirect($redirect);
 }
 
@@ -10,13 +15,16 @@ $error = '';
 $email = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    verify_csrf();
-    
+    verify_csrf(); // Reject any request that lacks a valid CSRF token.
+
+    // ── Rate limiting ────────────────────────────────────────────────────────
+    // Block further attempts for 60 seconds after 5 consecutive failures.
+    // The counter resets automatically once the lockout window expires.
     if (isset($_SESSION['login_attempts']) && $_SESSION['login_attempts'] >= 5) {
         if (time() - $_SESSION['last_login_attempt'] < 60) {
             $error = 'Too many failed attempts. Please try again after 60 seconds.';
         } else {
-            $_SESSION['login_attempts'] = 0;
+            $_SESSION['login_attempts'] = 0; // Lockout window passed — reset counter.
         }
     }
 
@@ -24,6 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $email    = trim($_POST['email'] ?? '');
         $password = $_POST['password'] ?? '';
 
+        // Basic format check before hitting the database.
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || $password === '') {
             $error = 'Enter a valid email address and password.';
         } else {
@@ -32,19 +41,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute([$email]);
                 $user = $stmt->fetch();
 
-                if ($user && password_verify($password, $user['password'])) {
-                    session_regenerate_id(true);
+                $credentialsValid = $user && password_verify($password, $user['password']);
+                if ($credentialsValid && ($user['account_status'] ?? 'approved') !== 'approved') {
+                    $error = ($user['account_status'] ?? '') === 'pending'
+                        ? 'Your account is awaiting administrator approval.'
+                        : 'Your account was declined. Please contact the bakery administrator.';
+                } elseif ($credentialsValid) {
+                    // ── Successful login ─────────────────────────────────────
+                    session_regenerate_id(true); // New session ID prevents session fixation.
                     $_SESSION['user'] = [
                         'id'         => (int)$user['id'],
                         'first_name' => $user['first_name'],
                         'last_name'  => $user['last_name'],
                         'name'       => $user['name'],
                         'email'      => $user['email'],
-                        'role'       => $user['role']
+                        'role'       => $user['role'] // 'admin' or 'customer'
                     ];
-                    unset($_SESSION['login_attempts']);
+                    $_SESSION['_last_active'] = time();
+                    unset($_SESSION['login_attempts']); // Clear the failed-attempt counter.
 
-                    // Restore the cart saved on previous logout (survives logout/login)
+                    // Restore the cart saved on previous logout (survives logout/login).
                     try {
                         $cartStmt = $pdo->prepare('SELECT cart_data FROM users WHERE id = ?');
                         $cartStmt->execute([$_SESSION['user']['id']]);
@@ -56,25 +72,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             }
                         }
                     } catch (Throwable $cartEx) {
+                        // Non-fatal — log the error but let the login succeed.
                         error_log(date('[Y-m-d H:i:s] ') . 'Cart restore on login failed: ' . $cartEx->getMessage() . PHP_EOL, 3, __DIR__ . '/../logs/error.log');
                     }
-                    
+
+                    // ── Remember email cookie ────────────────────────────────
+                    // Stores the email for 30 days if the checkbox was ticked;
+                    // otherwise clears any existing cookie.
                     if (!empty($_POST['remember_email'])) {
-                        setcookie('bakery_email', $email, time() + 60*60*24*30, '/', '', !empty($_SERVER['HTTPS']), true);
+                        $cookieParams = session_get_cookie_params();
+                        setcookie(
+                            'bakery_email',
+                            $email,
+                            time() + 60 * 60 * 24 * 30,
+                            '/',
+                            '',
+                            (bool) ($cookieParams['secure'] ?? false),
+                            true
+                        );
                     } else {
-                        setcookie('bakery_email', '', time() - 3600, '/');
+                        setcookie('bakery_email', '', time() - 3600, '/'); // Expire the cookie immediately.
                     }
-                    
+
                     log_activity('Successful login: ' . $email);
-                    
+
+                    // ── Post-login redirect ──────────────────────────────────
+                    // Bounce the user back to the page they were trying to reach,
+                    // or fall back to the role-appropriate default dashboard.
                     if (isset($_SESSION['redirect_after_login'])) {
                         $redirect = $_SESSION['redirect_after_login'];
                         unset($_SESSION['redirect_after_login']);
                         redirect($redirect);
                     } else {
-                        redirect($user['role'] === 'admin' ? BASE_URL . '/admin/index.php' : BASE_URL . '/customer/shop.php');
+                        redirect(in_array($user['role'], ['admin', 'staff'], true)
+                            ? BASE_URL . '/admin/index.php'
+                            : BASE_URL . '/customer/shop.php');
                     }
                 } else {
+                    // Wrong credentials — increment the rate-limit counter.
                     $_SESSION['login_attempts'] = ($_SESSION['login_attempts'] ?? 0) + 1;
                     $_SESSION['last_login_attempt'] = time();
                     $error = 'Email or password is incorrect.';

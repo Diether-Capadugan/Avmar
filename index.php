@@ -1,9 +1,55 @@
 <?php
 require_once __DIR__ . '/includes/bootstrap.php';
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'contact') {
+    verify_csrf();
+
+    $name = trim($_POST['name'] ?? '');
+    $email = trim($_POST['email'] ?? '');
+    $message = trim($_POST['message'] ?? '');
+    $errors = [];
+
+    if ($name === '' || $email === '' || $message === '') {
+        $errors[] = 'Please complete every contact form field.';
+    }
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $errors[] = 'Enter a valid email address.';
+    }
+    if (strlen($name) > 150 || strlen($email) > 255 || strlen($message) > 10000) {
+        $errors[] = 'Your message is too long. Please shorten it and try again.';
+    }
+
+    if ($errors) {
+        set_flash('error', implode(' ', $errors));
+    } else {
+        $stored = false;
+        try {
+            $subject = 'Landing page message';
+            $pdo->prepare(
+                'INSERT INTO contact_messages (name, email, subject, message) VALUES (?, ?, ?, ?)'
+            )->execute([$name, $email, $subject, $message]);
+            $stored = true;
+
+            send_contact_email($name, $email, $subject, $message);
+            set_flash('success', 'Thank you! Your message has been sent.');
+        } catch (Throwable $ex) {
+            error_log(date('[Y-m-d H:i:s] ') . 'Contact form failed: ' . $ex->getMessage() . PHP_EOL,
+                3, __DIR__ . '/logs/error.log');
+            set_flash(
+                'error',
+                $stored
+                    ? 'Your message was saved, but the email could not be delivered. Please try again later.'
+                    : 'Your message could not be saved. Please try again later.'
+            );
+        }
+    }
+
+    redirect(BASE_URL . '/#contact');
+}
+
 if (!empty($_SESSION['user'])) {
     redirect(
-        ($_SESSION['user']['role'] === 'admin')
+        is_admin_or_staff()
             ? BASE_URL . '/admin/index.php'
             : BASE_URL . '/customer/shop.php'
     );
@@ -12,10 +58,9 @@ if (!empty($_SESSION['user'])) {
 // Fetch a few featured products for the public showcase
 try {
     $featured = $pdo->query(
-        'SELECT p.id, p.name, p.price, p.image_url, c.name AS category
+        'SELECT p.id, p.name, p.price, p.image_url, p.stock, p.low_stock_threshold, c.name AS category
          FROM products p
          JOIN categories c ON c.id = p.category_id
-         WHERE p.stock > 0
          ORDER BY RAND()
          LIMIT 4'
     )->fetchAll();
@@ -129,6 +174,11 @@ require __DIR__ . '/includes/header.php';
                             <span class="lp-product-cat"><?= e($product['category']) ?></span>
                             <span class="lp-product-name"><?= e($product['name']) ?></span>
                             <span class="lp-product-price"><?= money($product['price']) ?></span>
+                            <?php if ((int) $product['stock'] < 1): ?>
+                                <span class="stock-badge out">OUT OF STOCK</span>
+                            <?php elseif ((int) $product['stock'] <= (int) $product['low_stock_threshold']): ?>
+                                <span class="stock-badge low">LOW STOCK</span>
+                            <?php endif; ?>
                         </div>
                     </a>
                 <?php endforeach; ?>
@@ -191,7 +241,7 @@ require __DIR__ . '/includes/header.php';
                             </div>
                             <div>
                                 <h4>Email Us</h4>
-                                <p>hello@avmarbakery.com</p>
+                                <p>diether.capadugan@hcdc.edu.ph</p>
                             </div>
                         </div>
                     </div>
@@ -199,15 +249,17 @@ require __DIR__ . '/includes/header.php';
                     <!-- Contact Form -->
                     <div class="lp-contact-form">
                         <h3>Send us a message</h3>
-                        <form action="#" method="POST" onsubmit="event.preventDefault(); alert('This is a demo form. Your message was not actually sent.');">
+                        <form action="<?= BASE_URL ?>/" method="POST">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="action" value="contact">
                             <label>Your Name
-                                <input type="text" placeholder="Juan Dela Cruz" required>
+                                <input type="text" name="name" placeholder="Juan Dela Cruz" maxlength="150" required>
                             </label>
                             <label>Email Address
-                                <input type="email" placeholder="juan@example.com" required>
+                                <input type="email" name="email" placeholder="juan@example.com" maxlength="255" required>
                             </label>
                             <label>Message
-                                <textarea rows="4" placeholder="How can we help you?" required></textarea>
+                                <textarea name="message" rows="4" maxlength="10000" placeholder="How can we help you?" required></textarea>
                             </label>
                             <button type="submit" class="lp-btn-primary" style="width: 100%; border-radius: 12px; padding: 14px; margin-top: 8px;">Send Message</button>
                         </form>
